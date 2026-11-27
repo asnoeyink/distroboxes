@@ -1,0 +1,46 @@
+FROM docker.io/library/debian:13
+
+RUN dpkg --add-architecture i386 \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        xz-utils \
+        xdg-utils \
+        shared-mime-info \
+        libgtk-3-0t64 \
+        libasound2t64 \
+        libjack-jackd2-0 \
+        libpulse0 \
+        libxcb1 \
+        libxcb1:i386 \
+        neovim \
+        alsa-utils \
+        pipewire-jack \
+        wine \
+        wine64 \
+        wine32:i386 \
+    && wine --version \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install both prebuilt yabridge archives from the same master CI run (see README.md).
+ADD artifacts/yabridge.tar.gz /usr/local/share/
+ADD artifacts/yabridgectl.tar.gz /usr/local/share/
+RUN install -m 0755 /usr/local/share/yabridgectl/yabridgectl /usr/local/share/yabridge/yabridgectl \
+    && rm -rf /usr/local/share/yabridgectl
+ENV PATH="/usr/local/share/yabridge:${PATH}"
+RUN yabridgectl --version
+
+# Run once as the container user: yabridgectl set --path=/usr/local/share/yabridge
+
+# Set up desktop directories so reaper can make a .desktop file
+RUN mkdir -p /usr/share/applications /usr/share/desktop-directories
+
+# Download and install Reaper
+ADD https://www.reaper.fm/files/7.x/reaper786_linux_x86_64.tar.xz /tmp/reaper.tar.xz
+RUN tar -xJf /tmp/reaper.tar.xz -C /tmp
+RUN /tmp/reaper_linux_x86_64/install-reaper.sh \
+    --install /opt --integrate-sys-desktop --usr-local-bin-symlink --quiet
+
+# Update the reaper desktop file to launch using the host PipeWire server through its JACK compatibility libraries.
+RUN sed -i 's|^Exec=|Exec=pw-jack |' /usr/share/applications/cockos-reaper.desktop
